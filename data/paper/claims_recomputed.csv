@@ -1,0 +1,46 @@
+claim,value,source
+"Hopf point r_H (M1=20, M3=1.1)",9.0065,ferro/model.py
+window r/r_H,0.866-0.988,
+decay |Re lambda| and horizon at r=8.9,"0.0070, 2615",eigenvalues
+"boundary-pair certificate vs reference, max |diff|",0.00042 %,data/phase3/ferro_boundary_certificate.csv
+ball check: random interior starts not settling (12 points x 1000),0,data/phase3/audit_ferro.log
+"attractor closest approach to C+, min over r",3.403 (LIM max 3.433),ferro_attractor_certificate.csv
+LIM / distance to UPO,0.938-0.951,ferro_upo_certificate.csv
+horizon test: rays changed for t_min 250..2500,"0, 0, 0, 0",horizon_test.log
+horizon test: max LIM change when 4 ln100/decay is halved,9.84e+01 %,horizon_test.log
+"refined worst error, T4 / M4 / RTX / i7",0.00155 / 0.00122 / 0.00155 / 0.00108 %,timing CSVs
+"global 256 FP32 mean / worst, T4 / M4 / RTX / i7",0.0115/0.0168 ; 0.0116/0.0167 ; 0.0115/0.0168 ; 0.0116/0.0167 %,timing CSVs
+T4 sweep+refinement curve at the 12 r: mean / worst,0.00036 / 0.00105 %,lim_dense_refined_d.npy
+M4 CPU refined (recomputed) mean / worst,0.00038 / 0.00122 %,cpu_values_M4.csv
+"DynIn class 100 it: mean/worst |err|, s/value, invalid","4.123/7.260 %, 2.12 s, 4/36",dynin datasheet
+"DynIn class 300 it: mean/worst |err|, s/value, invalid","2.199/5.701 %, 3.08 s, 8/36",dynin datasheet
+"DynIn class 1000 it: mean/worst |err|, s/value, invalid","1.028/2.983 %, 5.12 s, 13/36",dynin datasheet
+"DynIn cont 100 it: mean/worst |err|, s/value, invalid","3.792/7.260 %, 2.17 s, 5/36",dynin datasheet
+"DynIn cont 300 it: mean/worst |err|, s/value, invalid","1.743/3.848 %, 3.09 s, 10/36",dynin datasheet
+"DynIn cont 1000 it: mean/worst |err|, s/value, invalid","0.815/1.738 %, 5.10 s, 18/36",dynin datasheet
+DynIn invalid total,58 of 216,
+DynIn i7 re-run: max |LIM diff| vs MATLAB Online,0.00e+00,dynin_ferro_baseline_i7.csv
+"DynIn cont 1000 on i7: 12-value total (mean over seeds), s/value","59.86 s, 4.99",
+RTX 5050 global 256 FP32: median total (runs),"5.13 s (5.03, 5.13, 5.13)",laptop logs
+RTX 5050 refined 256 FP32: median total (runs),"13.92 s (13.70, 13.92, 13.93)",laptop logs
+RTX 5050 dense 256 FP32: median total (runs),"9.13 s (9.03, 9.13, 9.13)",laptop logs
+RTX 5050 dense+ref 256 FP32: median total (runs),"25.31 s (25.31, 25.31, 25.32)",laptop logs
+i7 20 thr global 256 FP32: median total (runs),"16.10 s (16.18, 16.10, 15.96)",laptop logs
+i7 20 thr refined 256 FP32: median total (runs),"64.27 s (66.22, 64.27, 61.59)",laptop logs
+i7 20 thr dense 256 FP32: median total (runs),"134.45 s (136.53, 134.45, 133.05)",laptop logs
+T4 global/refined/dense/dense+ref totals (single runs),"9.37, 25.40, 15.03, 40.16",T4 CSV (1 run each)
+M4 global/refined/dense totals (single runs),"31.07, 132.66, 306.39",M4 CSV (1 run each)
+"RTX batched s/value (n=1,4,16,64,256; median of 3)","0.9132, 1.2329, 0.3203, 0.1081, 0.0593",scaling_gpu CSV
+"i7 batched s/value (n=1,4,16,64; 1 run)","0.974, 1.797, 1.277, 1.211",scaling_cpu CSV
+Stage 4 validation: within 1 % / worst of those / mean,29 of 30 / 0.0462 % / 0.0169 %,stage4_map_validation.csv
+Stage 4 spread of LIM/|C+| over M1>=8,3.06-3.93 %,stage4_map.csv
+"near-Hopf M1=20: c in c*sqrt(rH-r), free exponent, local exponents","3.833, 0.490, 0.471-0.498 (11 points)",nearhopf*.csv
+"near-Hopf M1=50: c in c*sqrt(rH-r), free exponent, local exponents","3.809, 0.483, 0.471-0.490 (7 points)",nearhopf*.csv
+"local exponent from OUR certified r=8.8, 8.9",0.474,ferro_validated.csv
+sqrt law 3.83*sqrt(rH-8.9) vs certified 8.9,1.2502 vs 1.2447,
+"matched accuracy (1 thread, M4, 1 run)",N=8: 1.14s 4.356/4.768%; N=16: 2.17s 1.569/1.941%; N=32: 4.32s 0.411/0.437%; N=64: 8.79s 0.024/0.073%; N=128: 17.32s 0.039/0.062%; N=256: 34.43s 0.012/0.017%,matched_accuracy.csv
+convergence max |change| per variant,"production (dr 0.05, dt 0.005, tol 0.05, 25 bisections): 0.00000%; dr 0.025: 0.00000%; dt 0.0025: 0.01151%; tolerance 0.02: 0.00000%; 40 bisections: 0.00000%",checks_convergence.csv
+FP32 vs FP64 rays agree 1e-4 / 1e-3; max LIM diff,"3070/3072, 3072/3072; 0.00021 %",checks_precision.csv
+re-entering rays; skipped by step 0.1,1 of 192; 0,checks_multicrossing.csv
+BS(C+) r=7.8 -> 8.9; LIM ratio,0.4073 -> 0.0501 (x8.1); LIM x2.76,basin_stability.csv
+norm: ratio LIM(8.9)/LIM(7.8) euclid/equil/attract,0.3625 / 0.3322 / 0.3213,norm_sensitivity.csv

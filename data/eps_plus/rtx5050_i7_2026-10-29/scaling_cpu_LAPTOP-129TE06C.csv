@@ -1,0 +1,6 @@
+n_points,run1_s,median_s,s_per_point
+1,0.974,0.974,0.9737
+4,7.19,7.19,1.7974
+16,20.434,20.434,1.2771
+64,77.52,77.52,1.2112
+# backend=cpu precision=float32 dirs=256 host=LAPTOP-129TE06C platform=Windows-11-10.0.26200-SP0

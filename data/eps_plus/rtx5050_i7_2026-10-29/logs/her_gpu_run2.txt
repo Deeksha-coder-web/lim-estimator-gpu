@@ -1,0 +1,42 @@
+E:\2nd year EL\gpuenv\Lib\site-packages\numba_cuda\numba\cuda\dispatcher.py:748: NumbaPerformanceWarning: Grid size 1 will likely result in GPU under-utilization due to low occupancy.
+  warn(errors.NumbaPerformanceWarning(msg))
+E:\2nd year EL\gpuenv\Lib\site-packages\numba_cuda\numba\cuda\dispatcher.py:748: NumbaPerformanceWarning: Grid size 1 will likely result in GPU under-utilization due to low occupancy.
+  warn(errors.NumbaPerformanceWarning(msg))
+E:\2nd year EL\gpuenv\Lib\site-packages\numba_cuda\numba\cuda\dispatcher.py:748: NumbaPerformanceWarning: Grid size 24 will likely result in GPU under-utilization due to low occupancy.
+  warn(errors.NumbaPerformanceWarning(msg))
+Found 1 CUDA devices
+id 0    NVIDIA GeForce RTX 5050 Laptop GPU                              [SUPPORTED]
+                      Compute Capability: 12.0
+                           PCI Device ID: 0
+                              PCI Bus ID: 1
+                                    UUID: GPU-67729af3-1a66-75d7-0390-7f8a91c740ac
+                                Watchdog: Enabled
+                            Compute Mode: WDDM
+             FP32/FP64 Performance Ratio: 64
+                            FP16 Support: Yes
+                            BF16 Support: Yes
+                             FP8 Support: Yes
+Summary:
+	1/1 devices are supported
+{'host': 'LAPTOP-129TE06C', 'platform': 'Windows-11-10.0.26200-SP0', 'python': '3.13.15', 'numba': '0.68.0', 'numpy': '2.5.4', 'threads': 20, 'nvidia_smi': 'NVIDIA GeForce RTX 5050 Laptop GPU, 610.74, 8151 MiB, 3090 MHz'}
+
+warm-up (compiles kernels; not timed) ...
+warm-up done in 2.1s
+
+1. global pass
+global      256 dirs float32:     5.13 s total,   0.427 s/point | err vs validated mean +0.0115%  max|.| 0.0168% | undecided 40073
+global      256 dirs float64:   100.01 s total,   8.334 s/point | err vs validated mean +0.0116%  max|.| 0.0168% | undecided 39967
+E:\2nd year EL\gpuenv\Lib\site-packages\numba_cuda\numba\cuda\dispatcher.py:748: NumbaPerformanceWarning: Grid size 96 will likely result in GPU under-utilization due to low occupancy.
+  warn(errors.NumbaPerformanceWarning(msg))
+global     1024 dirs float32:     5.92 s total,   0.493 s/point | err vs validated mean +0.0075%  max|.| 0.0239% | undecided 160221
+global     4096 dirs float32:    12.95 s total,   1.079 s/point | err vs validated mean +0.0024%  max|.| 0.0065% | undecided 643973
+
+2. global + 3 rounds of local refinement (production setting)
+refined     256 dirs float32:    13.92 s total,   1.160 s/point | err vs validated mean -0.0000%  max|.| 0.0016% | undecided 163319
+refined    1024 dirs float32:    13.33 s total,   1.111 s/point | err vs validated mean +0.0000%  max|.| 0.0013% | undecided 283608
+
+3. dense sweep r = 7.80..8.90 step 0.01 (111 points)
+dense       256 dirs float32:     9.13 s total,   0.082 s/point | err vs validated mean +0.0115%  max|.| 0.0168% | undecided 370977
+dense+ref   256 dirs float32:    25.31 s total,   0.228 s/point | err vs validated mean -0.0002%  max|.| 0.0009% | undecided 1506108
+
+Saved results_gpu_LAPTOP-129TE06C.csv   <- send this file back

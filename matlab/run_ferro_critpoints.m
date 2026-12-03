@@ -1,0 +1,288 @@
+%% run_ferro_critpoints.m -- save DynIn's critical points at ferro r = 8.9 (and the sweep)
+% Self-contained, same setup as run_ferro_baseline.m. DynIn reported LIMs at
+% r = 8.9 (1.216-1.239) below what dense, refined ray searches find (1.2447).
+% This saves the critical points DynIn used, so they can be re-integrated in
+% Python at high accuracy to see whether they really fail to converge.
+% Takes about 2-3 minutes. Output: glim_crit/results/dynin_critpoints.csv
+
+clear; clc;
+root = fullfile(userpath, 'glim_crit');
+cd(userpath);
+if isfolder(root)
+    warning('off', 'MATLAB:rmpath:DirNotFound'); rmpath(genpath(root)); rmdir(root, 's');
+end
+mkdir(root);
+
+%% DynIn from GitHub
+zipfile = fullfile(root, 'DynIn.zip');
+websave(zipfile, 'https://github.com/GlobalDynamicsRG/DynIn/archive/refs/heads/main.zip');
+unzip(zipfile, root);
+dynin = fullfile(root, 'DynIn-main', 'DynIn_v1.1.0', 'functions');
+assert(isfile(fullfile(dynin, 'compute_LIM_FP.m')), 'DynIn download failed');
+addpath(dynin);
+work = fullfile(root, 'ferro'); mkdir(work);
+
+%% Continuation corrector: DynIn's compute_LIM_FP + three marked additions
+src = fileread(fullfile(dynin, 'compute_LIM_FP.m'));
+nl = newline;
+src = patch_once(src, 'function [R_final,OutL,OutH]=compute_LIM_FP(xe0,par,varargin)', ...
+    ['function [R_final,OutL,OutH]=compute_LIM_FP_cont(xe0,par,varargin)' nl ...
+     '% DynIn v1.1.0 compute_LIM_FP (G. Habib, GPL-3) + R_init, x0_init, OutL.p_crit for continuation.']);
+src = patch_once(src, 'DEFbis_iter_max=5;', ['DEFR_init=NaN; DEFx0_init=[];' nl 'DEFbis_iter_max=5;']);
+src = patch_once(src, 'addOptional(p,''bis_iter_max'',DEFbis_iter_max);', ...
+    ['addOptional(p,''bis_iter_max'',DEFbis_iter_max);' nl ...
+     'addOptional(p,''R_init'',DEFR_init); addOptional(p,''x0_init'',DEFx0_init);']);
+src = patch_once(src, 'bis_iter_max=p.Results.bis_iter_max;', ...
+    ['bis_iter_max=p.Results.bis_iter_max;' nl 'R_init=p.Results.R_init; x0_init=p.Results.x0_init;']);
+src = patch_once(src, 'OutL.R(1)=minimum; % initial value of R', ...
+    ['OutL.R(1)=minimum; % initial value of R' nl ...
+     'if ~isnan(R_init), OutL.R(1)=min(minimum,R_init); end % [cont]']);
+src = patch_once(src, 'OutL.x0(1,:)=randomIC_radius(dim,OutL.R(1),OutL.xe,weight);', ...
+    ['OutL.x0(1,:)=randomIC_radius(dim,OutL.R(1),OutL.xe,weight);' nl ...
+     'if ~isempty(x0_init), OutL.x0(1,:)=x0_init(:).''; end % [cont]' nl]);
+src = patch_once(src, 'R_final=OutL.R(end);', ...
+    ['pts_div=[OutH.vd; OutH.vdout]; % [cont] critical point' nl ...
+     'if isempty(pts_div), OutL.p_crit=nan(1,dim); else' nl ...
+     '[~,i_crit]=min(distance_from_xe(pts_div,OutL.xe,weight)); OutL.p_crit=pts_div(i_crit,:); end' nl ...
+     'R_final=OutL.R(end);']);
+write_text(fullfile(work, 'compute_LIM_FP_cont.m'), src);
+
+%% Files written verbatim from the project repository (matlab/continuation, matlab/ferro)
+write_lines(fullfile(work, 'continue_LIM_FP.m'), {
+ 'function res = continue_LIM_FP(par0, pname, pvals, xe_fun, cfg, mode)'
+ '% Predictor-corrector continuation of the LIM of a fixed point along one'
+ '% parameter: Szabo & Habib, Nonlinear Dyn. 114:920 (2026), Algorithm 1,'
+ '% fixed-point branch, single solution. Our implementation; their code is not public.'
+ '%'
+ '%   par0   : struct of system parameters (passed to sistema.m)'
+ '%   pname  : name of the continued parameter (field of par)'
+ '%   pvals  : parameter values, in continuation order'
+ '%   xe_fun : @(par) equilibrium coordinates (row vector) for that parameter set'
+ '%   cfg    : struct with fields'
+ '%       weight, box_fun (@(xe) spaceboundary), dynin_opts (cell array of'
+ '%       name/value pairs passed to DynIn, without spaceboundary/weight/'
+ '%       number_of_steps), n_iter (corrector iterations),'
+ '%       max_attempts (phase I, default 10), tfinal, tols ([reltol abstol]),'
+ '%       r_conv (weighted radius treated as converged in phase I),'
+ '%       optional tfinal_fun (@(par, xe) horizon for this parameter value)'
+ '%       dynin_opts must NOT contain ''tfinal'' (it is passed explicitly).'
+ '%   mode   : ''continuation'' (predictor + corrector) or ''classical'' (plain'
+ '%            DynIn at every parameter value, as in the paper''s comparison)'
+ '%'
+ '% Returns struct res with per-parameter LIM, time, predicted values, and'
+ '% critical points. Times include the prediction phase.'
+ '%'
+ '% Documented choices where the paper is not explicit (see matlab/README.md):'
+ '%   * Phase I grows the distance from the solution by 10% per attempt,'
+ '%     compounding: x0 = xe + (p_prev - xe) * 1.1^k.'
+ '%   * Phase II extrapolates with the interpolating polynomial through the'
+ '%     last min(4, i-1) LIM values (cubic with 4 points, as the paper''s'
+ '%     4-point C2 spline; quadratic / linear / constant with fewer).'
+ '%   * Phase I trajectories are not fed into DynIn''s cell sets.'
+ '%   * Undecided trajectories (no convergence within tfinal) count as'
+ '%     non-converging, consistent with DynIn''s ''automatic'', 1.'
+ ''
+ 'if nargin < 6, mode = ''continuation''; end'
+ 'if ~isfield(cfg, ''max_attempts''), cfg.max_attempts = 10; end'
+ 'n = numel(pvals);'
+ 'res.pvals = pvals(:);'
+ 'res.LIM = nan(n,1); res.time = nan(n,1); res.L0 = nan(n,1); res.Lpr = nan(n,1);'
+ 'res.phaseI_attempts = zeros(n,1); res.p_crit = nan(n, numel(xe_fun(par0)));'
+ 'res.xe = nan(n, numel(xe_fun(par0)));'
+ 'p_prev = []; xe_prev = [];'
+ ''
+ 'for i = 1:n'
+ '    t_step = tic;'
+ '    par = par0; par.(pname) = pvals(i);'
+ '    xe = xe_fun(par); xe = xe(:)'';'
+ '    sb = cfg.box_fun(xe);'
+ '    cfg_i = cfg;'
+ '    if isfield(cfg, ''tfinal_fun'')      % horizon scaled to the decay rate (near Hopf points)'
+ '        cfg_i.tfinal = cfg.tfinal_fun(par, xe);'
+ '    end'
+ '    opts = [cfg.dynin_opts, {''weight'', cfg.weight, ''spaceboundary'', sb, ...'
+ '            ''number_of_steps'', cfg.n_iter, ''check_equilibrium'', 0, ''tfinal'', cfg_i.tfinal}];'
+ ''
+ '    use_prediction = strcmp(mode, ''continuation'') && ~isempty(p_prev) && all(isfinite(p_prev));'
+ '    if use_prediction'
+ '        % ---- Prediction phase I: re-use the previous critical point ----------'
+ '        x0 = p_prev; d_rel = p_prev - xe; L0 = NaN;'
+ '        for k = 0:cfg.max_attempts-1'
+ '            x0 = xe + d_rel * 1.1^k;'
+ '            [conv, xt] = classify_trajectory(x0, xe, par, cfg_i, sb);'
+ '            res.phaseI_attempts(i) = k+1;'
+ '            if ~conv'
+ '                L0 = min(distance_from_xe(xt, xe, cfg.weight));   % first overestimate'
+ '                break'
+ '            end'
+ '        end'
+ '        res.L0(i) = L0;'
+ '        % ---- Prediction phase II: extrapolate LIM, move along previous direction'
+ '        m = min(4, i-1);'
+ '        idx = (i-m):(i-1);'
+ '        if m >= 2   % centred abscissa keeps polyfit well conditioned'
+ '            x_ref = res.pvals(i-1);'
+ '            cpoly = polyfit(res.pvals(idx) - x_ref, res.LIM(idx), m-1);'
+ '            Lpr = polyval(cpoly, pvals(i) - x_ref);'
+ '        else'
+ '            Lpr = res.LIM(i-1);'
+ '        end'
+ '        if ~(Lpr > 0), Lpr = res.LIM(i-1); end'
+ '        res.Lpr(i) = Lpr;'
+ '        dir_prev = p_prev - xe_prev;'
+ '        xIC = xe + Lpr * dir_prev / normweight(dir_prev, cfg.weight);'
+ '        % ---- Correction: DynIn started from the prediction -------------------'
+ '        [res.LIM(i), OutL] = compute_LIM_FP_cont(xe, par, opts{:}, ''R_init'', L0, ''x0_init'', xIC);'
+ '    else'
+ '        [res.LIM(i), OutL] = compute_LIM_FP_cont(xe, par, opts{:});'
+ '    end'
+ '    res.time(i) = toc(t_step);'
+ '    res.p_crit(i,:) = OutL.p_crit;'
+ '    res.xe(i,:) = xe;'
+ '    if strcmp(mode, ''continuation'')'
+ '        p_prev = OutL.p_crit; xe_prev = xe;'
+ '    end'
+ '    fprintf(''  %s = %.4f: LIM = %.4f (%.1f s)%s\n'', pname, pvals(i), res.LIM(i), res.time(i), ...'
+ '        ternary(use_prediction, sprintf('', predicted %.4f, phase-I bound %.4f'', res.Lpr(i), res.L0(i)), ''''));'
+ 'end'
+ 'end'
+ ''
+ 'function s = ternary(c, a, b)'
+ 'if c, s = a; else, s = b; end'
+ 'end'});
+write_lines(fullfile(work, 'classify_trajectory.m'), {
+ 'function [conv, xt] = classify_trajectory(x0, xe, par, cfg, spaceboundary)'
+ '% Integrate one trajectory (ode45, same tolerances as DynIn) and decide whether'
+ '% it converges to the fixed point xe.'
+ '%   conv = true  : entered the ball of weighted radius cfg.r_conv around xe'
+ '%   conv = false : left the phase-space box (decided), or did not converge by'
+ '%                  cfg.tfinal (undecided; counts as non-converging, like DynIn'
+ '%                  ''automatic'',1)'
+ '% xt: points whose distance bounds the LIM. All trajectory samples for a decided'
+ '% escape; only x0 for an undecided trajectory, whose tail may still be converging'
+ '% (PHASE2_FINDINGS section 9).'
+ ''
+ 'dim = numel(xe);'
+ 'lo = spaceboundary(1:dim); hi = spaceboundary(dim+1:2*dim);'
+ 'if sqrt(sum(cfg.weight(:) .* (x0(:) - xe(:)).^2)) < cfg.r_conv   % already inside: the event would never fire'
+ '    conv = true; xt = x0(:)''; return'
+ 'end'
+ 'ev = @(t, x) events(x, xe, cfg.weight, cfg.r_conv, lo, hi);'
+ 'opt = odeset(''RelTol'', cfg.tols(1), ''AbsTol'', cfg.tols(2), ''Events'', ev);'
+ '[~, xt, ~, ~, ie] = ode45(@(t, x) sistema(t, x, par), [0 cfg.tfinal], x0(:), opt);'
+ 'conv = ~isempty(ie) && ie(end) == 1;'
+ 'if isempty(ie)                % undecided'
+ '    xt = x0(:)'';'
+ 'end'
+ 'end'
+ ''
+ 'function [value, isterminal, direction] = events(x, xe, w, r_conv, lo, hi)'
+ 'd = sqrt(sum(w(:) .* (x(:) - xe(:)).^2));'
+ 'value = [d - r_conv; min([x(:) - lo(:); hi(:) - x(:)])];'
+ 'isterminal = [1; 1];'
+ 'direction = [-1; -1];'
+ 'end'});
+write_lines(fullfile(work, 'sistema.m'), {
+ 'function xprime = sistema(t, x, par)'
+ '% Generalized Lorenz model for ferroconvection (Laroze et al. 2013, eqs. 16-18;'
+ '% Jayalatha et al. 2026, eqs. 26-28), canonical form of ferro/model.py:'
+ '%   A'' = sigma (B - A) + eps Q B C,   Q = sigma m / (pi r)'
+ '%   B'' = r A - B - A C'
+ '%   C'' = A B - b C'
+ '% par: sigma, r, b, m (= M13), eps (+1 published, -1 re-derived).'
+ 'Q = par.eps * par.sigma * par.m / (pi * par.r);'
+ 'xprime = [par.sigma * (x(2) - x(1)) + Q * x(2) * x(3);'
+ '          par.r * x(1) - x(2) - x(1) * x(3);'
+ '          x(1) * x(2) - par.b * x(3)];'
+ 'end'});
+write_lines(fullfile(work, 'sys_solver.m'), {
+ 'function x=sys_solver(Ts,x0,par,tols)'
+ '    % Set tolerances for ODE45'
+ '    option=odeset(''RelTol'', tols(1), ''AbsTol'', tols(2));'
+ '    [~,x]=ode45 (@(t,xt) sistema(t,xt,par), [0 Ts], x0, option);'
+ 'end'});
+write_lines(fullfile(work, 'xe_convective.m'), {
+ 'function xe = xe_convective(par)'
+ '% Convective equilibrium with A > 0 (see ferro/model.py: fixed_points).'
+ '% Solves (r - C)(sigma + q C) = sigma, q = eps*sigma*m/(pi r), for 0 < C < r.'
+ 'q = par.eps * par.sigma * par.m / (pi * par.r);'
+ 'if q == 0'
+ '    C = par.r - 1;'
+ 'else'
+ '    C = roots([-q, q*par.r - par.sigma, par.sigma*(par.r - 1)]);'
+ '    C = real(C(abs(imag(C)) < 1e-12 & real(C) > 0 & real(C) < par.r));'
+ '    C = min(C);   % the branch connected to onset at r = 1'
+ 'end'
+ 'A = sqrt(par.b * C / (par.r - C));'
+ 'xe = [A, (par.r - C) * A, C];'
+ 'end'});
+
+%% Run
+cd(work);
+assert(startsWith(which('sys_solver'), work), 'wrong sys_solver on the path');
+assert(startsWith(which('sistema'), work), 'wrong sistema on the path');
+par0 = struct('sigma', 10, 'b', 8/3, 'eps', 1, 'r', 8.4);
+k2 = pi^2/2; M1 = 20; M3 = 1.1;
+par0.m = pi*k2*M1*M3 / (pi^2 + k2*(1+M1)*M3);
+assert(norm(xe_convective(par0) - [6.1711 3.3923 7.8503]) < 1e-3, 'equilibrium mismatch with Python');
+
+r_vals = 7.8:0.1:8.9;
+REF = [7.80, 3.4330; 7.90, 3.3548; 8.00, 3.2632; 8.10, 3.1562; 8.20, 3.0326; 8.30, 2.8903; 8.40, 2.7259; 8.50, 2.5349; 8.60, 2.3103; 8.70, 2.0406; 8.80, 1.7037; 8.90, 1.2451];          % Python FP64 reference: r, LIM_ref
+
+cfg.weight = [1 1 1];
+cfg.box_fun = @(xe) [xe - 10, xe + 10];
+cfg.tfinal = 2000;
+cfg.tfinal_fun = @(par, xe) max(2000, 4*log(100) / decay_rate(par, xe));
+cfg.tols = [1e-6 1e-6];
+cfg.r_conv = 0.04;
+cfg.dynin_opts = {'plot_results', 0, 'plot_results_final', 0, 'discr', 701, ...
+    'num_of_cell_around_equilibrium', 3, 'rep_periodic', 1e9, 'rep_fix_point', 1e9, ...
+    'type_x0', 2, 'automatic', 1};
+
+info.matlab = version; info.arch = computer; info.cores = feature('numcores');
+info.date = char(datetime('now')); disp(info)
+
+rows = [];
+% (a) classical DynIn at r = 8.9 only, 1000 iterations, 3 seeds
+for s = 1:3
+    rng(s); cfg.n_iter = 1000;
+    res = continue_LIM_FP(par0, 'r', 8.9, @xe_convective, cfg, 'classical');
+    rows = [rows; 0, 1000, s, res.pvals, res.LIM, res.p_crit, res.xe]; %#ok<AGROW>
+end
+% (b) continuation sweeps, 100 and 1000 iterations, seed 2 (gave 1.2162 before)
+for it = [100 1000]
+    rng(2); cfg.n_iter = it;
+    res = continue_LIM_FP(par0, 'r', r_vals, @xe_convective, cfg, 'continuation');
+    rows = [rows; ones(numel(r_vals),1), it*ones(numel(r_vals),1), 2*ones(numel(r_vals),1), ...
+            res.pvals, res.LIM, res.p_crit, res.xe]; %#ok<AGROW>
+end
+T = array2table(rows, 'VariableNames', {'continuation','n_iter','seed','r','LIM', ...
+    'pA','pB','pC','xeA','xeB','xeC'});
+results = fullfile(root, 'results'); mkdir(results);
+writetable(T, fullfile(results, 'dynin_critpoints.csv'), 'WriteVariableNames', true);
+fprintf('\nSaved %s\n', fullfile(results, 'dynin_critpoints.csv'));
+disp(T(T.r > 8.85, :))
+cd(root);
+
+%% local functions
+function s = patch_once(s, old, new)
+n = numel(strfind(s, old));
+assert(n == 1, 'patch anchor found %d times: %s', n, old);
+s = strrep(s, old, new);
+end
+
+function write_text(fname, txt)
+fid = fopen(fname, 'w'); fwrite(fid, txt); fclose(fid);
+end
+
+function write_lines(fname, lines)
+fid = fopen(fname, 'w'); fprintf(fid, '%s\n', lines{:}); fclose(fid);
+end
+
+function d = decay_rate(par, xe)
+% |max Re(eigenvalue)| of the Jacobian at the convective equilibrium
+q = par.eps * par.sigma * par.m / (pi * par.r);
+A = xe(1); B = xe(2); C = xe(3);
+J = [-par.sigma, par.sigma + q*C, q*B; par.r - C, -1, -A; B, A, -par.b];
+d = abs(max(real(eig(J))));
+end

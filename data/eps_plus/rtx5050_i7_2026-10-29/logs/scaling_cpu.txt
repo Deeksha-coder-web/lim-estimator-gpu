@@ -1,0 +1,7 @@
+backend=cpu precision=float32 directions=256 sizes=[1, 4, 16, 64] repeats=1
+warm-up (compiles; not timed) ...
+n=   1  times ['0.97']  median     0.97 s  ->    0.9737 s/point
+n=   4  times ['7.19']  median     7.19 s  ->    1.7974 s/point
+n=  16  times ['20.43']  median    20.43 s  ->    1.2771 s/point
+n=  64  times ['77.52']  median    77.52 s  ->    1.2112 s/point
+Saved scaling_cpu_LAPTOP-129TE06C.csv

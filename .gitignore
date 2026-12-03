@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+*.aux
+*.log
+*.bbl
+*.blg
+*.out
+*.synctex.gz
+paper/ieee/paperA.pdf

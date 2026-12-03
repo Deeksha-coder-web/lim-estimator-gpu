@@ -1,0 +1,11 @@
+Started 28-10-2026 18.52.30.85 
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import torch,platform;print(platform.platform())
+    ^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'torch'
+name, driver_version
+NVIDIA GeForce RTX 5050 Laptop GPU, 610.74
+'wmic' is not recognized as an internal or external command,
+operable program or batch file.
+Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)
